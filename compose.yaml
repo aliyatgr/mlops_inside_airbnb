@@ -9,5 +9,17 @@ services:
     volumes:
       - airbnb-model:/app/artifacts
 
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    volumes:
+      - airbnb-model:/app/artifacts:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+
 volumes:
   airbnb-model:
