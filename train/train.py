@@ -8,7 +8,6 @@ from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
@@ -23,24 +22,27 @@ def read_s3_csv():
     )
     response = s3.get_object(
         Bucket=os.getenv('S3_BUCKET', 'mlops26-course-bucket'),
-        Key=os.getenv('S3_KEY', 'prepared/train.csv')
+        Key=os.getenv('S3_KEY', 'prepared/listings.csv')
     )
     with closing(response['Body']) as body:
-        return pd.read_csv(body, dtype={'listing_id': 'string'})
+        return pd.read_csv(body, dtype={'listing_id': 'string'}, parse_dates=['snapshot_date'])
 
 
 def main():
-    df_airbnb = read_s3_csv()
+    df_airbnb = read_s3_csv().drop_duplicates()
+    month = df_airbnb['snapshot_date'].dt.to_period('M')
+    df_train = df_airbnb.loc[month == '2026-03']
+    df_val = df_airbnb.loc[month == '2026-06']
+    df_test = df_airbnb.loc[month == '2026-09']
     numeric_features = [
         'latitude', 'longitude', 'accommodates', 'bathrooms',
         'bedrooms', 'beds', 'minimum_nights'
     ]
     category_features = ['neighbourhood_cleansed', 'property_type', 'room_type']
-    X = df_airbnb[numeric_features + category_features]
-    y = df_airbnb['price']
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42
-    )
+    features = numeric_features + category_features
+    X_train, y_train = df_train[features], df_train['price']
+    X_val, y_val = df_val[features], df_val['price']
+    X_test, y_test = df_test[features], df_test['price']
 
     category_pipeline = Pipeline([
         ('fill', SimpleImputer(strategy='most_frequent')),
@@ -51,14 +53,16 @@ def main():
         ('categories', category_pipeline, category_features)
     ])
     model = RandomForestRegressor(
-        n_estimators=100, min_samples_leaf=5, random_state=42, n_jobs=2
+        n_estimators=100, max_depth=None, min_samples_leaf=5, random_state=42, n_jobs=2
     )
     pipeline = Pipeline([
         ('prepare', preprocessor),
         ('model', model)
     ])
     pipeline.fit(X_train, y_train)
+    val_predictions = pipeline.predict(X_val)
     predictions = pipeline.predict(X_test)
+    print(f'MAE на валидации – {mean_absolute_error(y_val, val_predictions):.2f}')
     print(f'MAE на тесте – {mean_absolute_error(y_test, predictions):.2f}')
     print(f'RMSE на тесте – {mean_squared_error(y_test, predictions) ** 0.5:.2f}')
 
