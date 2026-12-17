@@ -46,3 +46,34 @@ curl -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' \
 ```bash
 docker compose down
 ```
+
+## Сравнение моделей в MLflow
+
+В `3_mlflow.ipynb` сравниваем случайный лес с глубиной деревьев 5, 10, 20 и без ограничения. Для каждого запуска сохраняем параметры, метрики и обученный пайплайн в папке `mlruns`. Лучше всего на валидации сработал лес без ограничения глубины. На тесте у него MAE = 90.05, RMSE = 399.31.
+
+
+```bash
+python -m pip install -r requirements.txt mlflow==2.22.2 jupyterlab python-dotenv
+python -m dotenv run -- python -m jupyterlab
+```
+
+## Тесты и GitHub Actions
+
+В `tests/conftest.py` собрали синтетический датасет из 6 объявлений для тестов. В `tests/test_airbnb.py` проверяем чтение и разделение данных по месяцам, обработку признаков и количество прогнозов, совпадение прогнозов после загрузки модели и ответ на запрос `POST /predict`.
+
+```bash
+python -m pip install -r requirements-tests.txt
+python -m pytest -q
+```
+Тесты в GitHub Actions запускаются автоматически после каждого push и pull request по инструкции из `.github/workflows/tests.yml`.
+
+## Streamlit
+
+Сравниваем, как распределились прогнозы цены за ночь в июне и сентябре. Для обеих выборок взяли один и тот же лес без ограничения глубины.
+
+```bash
+python -m pip install -r requirements-streamlit.txt
+python -m streamlit run streamlit_app.py
+```
+
+По умолчанию загружаются `predictions_june.csv` и `predictions_september.csv`. В боковой панели можно заменить любую выборку своим CSV со столбцом `predicted_price` (цена за ночь в фунтах).
